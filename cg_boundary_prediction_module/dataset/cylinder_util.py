@@ -3,94 +3,110 @@
 import numpy as np
 import trimesh
 import os
-
-def minimum_enclosing_circle(points_xy):
-    """
-    Returns (cx, cy, r) for the minimal bounding circle of 2D points.
-    Uses a simple O(n^3) fallback method for clarity,
-    or you can implement Welzl's algorithm for O(n) average.
-    """
-    # Shuffle points to improve average performance of the naive approach
-    shuffled = np.random.permutation(points_xy)
-    
-    # Start with the trivial circle
-    cx, cy = shuffled[0]
-    r = 0.0
-    
-    # Progressively enlarge circle
-    for i, p in enumerate(shuffled[1:], start=1):
-        px, py = p
-        # If p is not in the circle, update the circle
-        if np.hypot(px - cx, py - cy) > r:
-            # Circle must be defined by p and some other point
-            cx, cy = px, py
-            r = 0.0
-            # Check all previous points
-            for j in range(i):
-                qx, qy = shuffled[j]
-                if np.hypot(qx - cx, qy - cy) > r:
-                    # Define circle passing through p and q
-                    cx, cy, r = circle_from_2_points(p, shuffled[j])
-                    # Check if any earlier points are outside circle
-                    for k in range(j):
-                        rx, ry = shuffled[k]
-                        if np.hypot(rx - cx, ry - cy) > r:
-                            # Define circle from p, q, r
-                            cx, cy, r = circle_from_3_points(p, shuffled[j], shuffled[k])
-    return cx, cy, r
-
-def circle_from_2_points(a, b):
-    """
-    Return center and radius for circle passing through points a, b.
-    """
-    ax, ay = a
-    bx, by = b
-    cx = 0.5 * (ax + bx)
-    cy = 0.5 * (ay + by)
-    r = 0.5 * np.hypot(ax - bx, ay - by)
-    return cx, cy, r
-
-def circle_from_3_points(a, b, c):
-    """
-    Return center and radius for circle passing through non-collinear points a, b, c.
-    """
-    # Reference: standard circumcircle formula
-    ax, ay = a
-    bx, by = b
-    cx, cy = c
-    
-    d = 2 * (ax*(by - cy) + bx*(cy - ay) + cx*(ay - by))
-    # Handle nearly collinear points gracefully
-    if abs(d) < 1e-14:
-        return circle_from_2_points(a, b)
-
-    ux = ((ax**2 + ay**2)*(by - cy) + (bx**2 + by**2)*(cy - ay) + (cx**2 + cy**2)*(ay - by))/d
-    uy = ((ax**2 + ay**2)*(cx - bx) + (bx**2 + by**2)*(ax - cx) + (cx**2 + cy**2)*(bx - ax))/d
-    r = np.hypot(ax - ux, ay - uy)
-    return ux, uy, r
-
+from scipy.spatial import ConvexHull, QhullError
 
 def bounding_cylinder_z_axis(points_3d):
     """
-    Given an (N,3) array of points, return the 5 parameters of
-    the bounding cylinder aligned with the z-axis.
+    Find the minimum enclosing Z-aligned cylinder.
 
-    Returns (cx, cy, r, zmin, zmax)
+    Returns:
+        cx, cy, cz : Cylinder center
+        h          : Cylinder height
+        r          : Cylinder radius
     """
-    # 1. Project onto XY plane
-    points_xy = points_3d[:, :2]
 
-    # 2. Compute minimal bounding circle
-    cx, cy, r = minimum_enclosing_circle(points_xy)
+    if len(points_3d) == 0:
+        raise ValueError("Mesh has no vertices.")
 
-    # 3. Compute z-min and z-max
-    zmin = np.min(points_3d[:, 2])
-    zmax = np.max(points_3d[:, 2])
+    if not np.isfinite(points_3d).all():
+        raise ValueError("Mesh contains non-finite vertices.")
 
-    cz = (zmin+zmax)/2.0
-    h = zmax-zmin
+    # 1. Minimum height along Z
+    z_min = points_3d[:, 2].min()
+    z_max = points_3d[:, 2].max()
 
-    return cx, cy, cz, h, r
+    cz = 0.5 * z_min + 0.5 * z_max
+    h = z_max - z_min
+
+    # 2. Project vertices onto XY plane
+    xy = points_3d[:, :2]
+
+    # Shift coordinates for numerical stability
+    offset = 0.5 * xy.min(axis=0) + 0.5 * xy.max(axis=0)
+    points = xy - offset
+
+    # 3. Retain only convex hull vertices
+    if len(points) >= 3:
+        try:
+            hull = ConvexHull(points)
+            points = points[hull.vertices]
+        except QhullError:
+            pass  # Handle collinear or degenerate geometry
+
+    # 4. Randomized incremental minimum enclosing circle
+    rng = np.random.default_rng(0)
+    points = points[rng.permutation(len(points))]
+
+    cx = cy = r2 = 0.0
+    tol = 1.0 + 1e-12
+
+    for i, (px, py) in enumerate(points):
+        if i == 0 or (px - cx)**2 + (py - cy)**2 > r2 * tol:
+            cx, cy, r2 = px, py, 0.0
+
+            for j in range(i):
+                qx, qy = points[j]
+
+                if (qx - cx)**2 + (qy - cy)**2 > r2 * tol:
+                    # Circle with diameter P-Q
+                    cx = (px + qx) / 2
+                    cy = (py + qy) / 2
+                    r2 = (px - cx)**2 + (py - cy)**2
+
+                    for k in range(j):
+                        tx, ty = points[k]
+
+                        if (tx - cx)**2 + (ty - cy)**2 > r2 * tol:
+                            # Circle through P, Q, T
+                            ax, ay = qx - px, qy - py
+                            bx, by = tx - px, ty - py
+
+                            aa = ax * ax + ay * ay
+                            bb = bx * bx + by * by
+                            cross = ax * by - ay * bx
+
+                            if abs(cross) > 1e-14 * (aa + bb):
+                                cx = px + (aa * by - bb * ay) / (2 * cross)
+                                cy = py + (bb * ax - aa * bx) / (2 * cross)
+                            else:
+                                # Collinear: use the farthest pair
+                                cc = (qx - tx)**2 + (qy - ty)**2
+
+                                if aa >= bb and aa >= cc:
+                                    a, b = (px, py), (qx, qy)
+                                elif bb >= cc:
+                                    a, b = (px, py), (tx, ty)
+                                else:
+                                    a, b = (qx, qy), (tx, ty)
+
+                                cx = (a[0] + b[0]) / 2
+                                cy = (a[1] + b[1]) / 2
+
+                            r2 = max(
+                                (px - cx)**2 + (py - cy)**2,
+                                (qx - cx)**2 + (qy - cy)**2,
+                                (tx - cx)**2 + (ty - cy)**2,
+                            )
+
+    # Restore original coordinates
+    cx += offset[0]
+    cy += offset[1]
+
+    # Ensure all original vertices are enclosed
+    r = np.sqrt(np.max(np.sum((xy - [cx, cy])**2, axis=1)))
+
+    return float(cx), float(cy), float(cz), float(h), float(r)
+
 
 def unnormalize_bound(pred_bound_arr, shift, scale):
     pred_bound_center = (pred_bound_arr[:3]*scale) + shift

@@ -40,6 +40,7 @@ def setup_callbacks(cfg):
 def setup_trainer(cfg, callbacks):
 
     trainer = pl.Trainer(
+        default_root_dir='../runs/boundpred_train',
         max_epochs=cfg.training.epochs,
         accelerator=cfg.trainer.accelerator,
         devices=cfg.trainer.devices,

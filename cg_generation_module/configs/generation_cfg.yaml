@@ -63,11 +63,12 @@ ddp:
 
 
 inference:
+  manual_seed: 1234
   datapath: '../data'
-  model_ckpt: '' 
-  save_dir: './inference_results'
+  model_ckpt: '../checkpoints/generation_module.pth'
+  save_dir: '../runs/generation'
   mesh_recon:
     proceed_mesh_recon: true
-    sap_model_ckpt: '' 
+    sap_model_ckpt: '../checkpoints/tooth_dpsr.pt'
     sap_default_cfg: './mesh_recon/configs/default.yaml'
     sap_tooth_cfg: './mesh_recon/configs/learning_based/noise_small/tooth_1024.yaml'

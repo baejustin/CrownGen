@@ -266,6 +266,8 @@ def train(local_rank, cfg, output_dir):
 
 def inference(cfg):
 
+    set_seed(cfg.inference.manual_seed)
+
     os.makedirs(cfg.inference.save_dir, exist_ok=True)
 
     test_dataset = DentitionDataset(
@@ -334,18 +336,23 @@ def inference(cfg):
         patient_save_dir = os.path.join(cfg.inference.save_dir, patient_id)
         os.makedirs(patient_save_dir, exist_ok=True)
         
-        sample = test_dataset.sample_patient_by_patient_id(patient_id)
-        pt_id = sample['patient_id']
-        dentition_points = sample['dentition_points'].unsqueeze(0).to(device)  # (1, 28, 3, npoints)
-        bound = sample['bounds_cyl'].unsqueeze(0).to(device)
-        shift = sample['shift'].unsqueeze(0).numpy()
-        scale = sample['scale'].unsqueeze(0).numpy()
 
-        dentition_points_np = dentition_points.detach().cpu().numpy()
         missing_fdis_to_generate = patient_id_list[patient_id]
         
         if missing_fdis_to_generate != None:
             for missing_fdis in missing_fdis_to_generate:
+
+                missing_fdis = sorted(missing_fdis, key=FDIS_ORDER.index)
+
+                sample = test_dataset.sample_patient_by_patient_id(patient_id, missing_fdis)
+                pt_id = sample['patient_id']
+                dentition_points = sample['dentition_points'].unsqueeze(0).to(device)  # (1, 28, 3, npoints)
+                bound = sample['bounds_cyl'].unsqueeze(0).to(device)
+                shift = sample['shift'].unsqueeze(0).numpy()
+                scale = sample['scale'].unsqueeze(0).numpy()
+
+                dentition_points_np = dentition_points.detach().cpu().numpy()
+
 
                 print(f"Generating for patient {patient_id} with missing FDIs: {missing_fdis}")
 

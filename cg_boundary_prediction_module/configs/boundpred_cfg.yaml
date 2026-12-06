@@ -43,5 +43,5 @@ trainer:
 
 inference:
   datapath: '../data'
-  model_ckpt: ''
-  save_dir: './inference_results'
+  model_ckpt: '../checkpoints/boundary_pred_module.ckpt'
+  save_dir: '../runs/boundpred'

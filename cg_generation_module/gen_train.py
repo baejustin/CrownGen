@@ -1,7 +1,5 @@
 
 import os
-os.environ['CUDA_DEVICE_ORDER'] = 'PCI_BUS_ID'
-os.environ['CUDA_VISIBLE_DEVICES'] = '0,3,6,7'
 import torch
 import argparse
 from omegaconf import OmegaConf
@@ -24,7 +22,7 @@ def main():
     os.environ['MASTER_PORT'] = cfg.ddp.port
 
     exp_id = os.path.splitext(os.path.basename(__file__))[0]
-    dir_id = os.path.dirname(__file__)
+    dir_id = os.path.join(os.path.dirname(__file__), '..', 'runs')
 
     output_dir = get_output_dir(dir_id, exp_id)
 

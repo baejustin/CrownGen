@@ -33,7 +33,7 @@ class DentitionDataset(th.utils.data.Dataset):
                  mode = 'train',
                  aug_transforms = None,
                  norm_mode = 'fixed',
-                 occlusal_subsampling = True,
+                 occlusal_subsampling = False,
                  boundary_size_scale = 1.0,
                  tooth_npoints = 1024):
         super().__init__()
@@ -79,14 +79,21 @@ class DentitionDataset(th.utils.data.Dataset):
     def get_patient_ids(self):
         return self.patient_id_list
 
-    def normalize_dentition(self, dentition_points, bound_cylinder_center, bound_cyliner_size):
+    def normalize_dentition(self, dentition_points, bound_cylinder_center, bound_cyliner_size, missing_fdis: list = None):
 
         if self.norm_mode == 'fixed':
             shift = np.array([[0.0,20.0,0.0]])
             scale = np.array([[10.5]])
         elif self.norm_mode == 'dynamic':
-            pc_max = dentition_points.max(axis=(0,1))
-            pc_min = dentition_points.min(axis=(0,1))
+
+            stats_mask = np.ones(dentition_points.shape[0], dtype=bool)
+            if missing_fdis:
+                for fdi in missing_fdis:
+                    stats_mask[FDIS_ORDER.index(fdi)] = False
+            valid_points = dentition_points[stats_mask]
+
+            pc_max = valid_points.max(axis=(0,1))
+            pc_min = valid_points.min(axis=(0,1))
             shift = ((pc_min + pc_max) / 2).reshape(1, 3)
             scale = ((pc_max - pc_min).max().reshape(1, 1) / 2 ) /3
 
@@ -106,10 +113,10 @@ class DentitionDataset(th.utils.data.Dataset):
             dentition_list.append(self.__getitem__(idx))
         return dentition_list
 
-    def sample_patient_by_patient_id(self, patient_id: list):
-        return self.__getitem__(self.pid_to_idx_hash[patient_id])
+    def sample_patient_by_patient_id(self, patient_id: list, missing_fdis: list = None):
+        return self.__getitem__(self.pid_to_idx_hash[patient_id], missing_fdis)
 
-    def __getitem__(self, idx):
+    def __getitem__(self, idx, missing_fdis: list = None):
         
         dentition_data_dict = self.preloaded_dentition[idx]
   
@@ -148,7 +155,8 @@ class DentitionDataset(th.utils.data.Dataset):
 
         dentition_points_norm, bound_cylinder_center_norm, bound_cyliner_size_norm, shift, scale = self.normalize_dentition(dentition_points,
                                                                                                     bound_cylinder_center,
-                                                                                                    bound_cyliner_size)
+                                                                                                    bound_cyliner_size,
+                                                                                                    missing_fdis)
                                                                                                             
         
 

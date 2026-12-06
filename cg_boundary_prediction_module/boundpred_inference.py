@@ -22,7 +22,7 @@ def main(cfg):
     checkpoint_path = cfg.inference.model_ckpt
     assert os.path.isfile(checkpoint_path), f"Checkpoint not found: {checkpoint_path}"
 
-    model = BoundEncoder.load_from_checkpoint(checkpoint_path)
+    model = BoundEncoder.load_from_checkpoint(checkpoint_path, map_location='cpu')
     model.to(device)
     model.eval()
 
@@ -52,6 +52,8 @@ def main(cfg):
 
         if missing_fdis_to_generate != None:
             for missing_fdis in missing_fdis_to_generate:      
+
+                missing_fdis = sorted(missing_fdis, key=FDIS_ORDER.index)
 
                 print(f"Generating for bounds for patient {patient_id} with missing FDIs: {missing_fdis}")
 
